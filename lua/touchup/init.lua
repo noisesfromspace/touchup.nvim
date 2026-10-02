@@ -18,10 +18,35 @@ local NAMESPACE = api.nvim_create_namespace("touchup")
 local GROUP = api.nvim_create_augroup("Touchup", { clear = true })
 local attached = {}
 
+local function attach_enter(bufnr)
+	if not attached[bufnr] then
+		attached[bufnr] = true
+		enter.setup(bufnr)
+	end
+end
+
+---Stop rendering and remove touchup's buffer-local mappings and autocmds.
+---The command remains available; setup() can enable touchup again.
+function M.disable()
+	api.nvim_set_decoration_provider(NAMESPACE, {})
+	api.nvim_clear_autocmds({ group = GROUP })
+	for bufnr in pairs(attached) do
+		if api.nvim_buf_is_valid(bufnr) then
+			enter.disable(bufnr)
+		end
+	end
+	for _, bufnr in ipairs(api.nvim_list_bufs()) do
+		commentblocks.clear(bufnr)
+	end
+	attached = {}
+end
+
 ---@param user? table
 function M.setup(user)
 	local cfg = config.merge(user)
 	hl.setup()
+	api.nvim_clear_autocmds({ group = GROUP })
+	api.nvim_create_user_command("TouchupDisable", M.disable, { desc = "Disable touchup rendering and mappings" })
 
 	-- Smart Enter
 	if cfg.enter.enabled then
@@ -29,13 +54,15 @@ function M.setup(user)
 			group = GROUP,
 			pattern = cfg.filetypes,
 			callback = function(args)
-				if attached[args.buf] then
-					return
-				end
-				attached[args.buf] = true
-				enter.setup(args.buf)
+				attach_enter(args.buf)
 			end,
 		})
+		-- Re-enable mappings in already-open Markdown buffers after :TouchupDisable.
+		for _, bufnr in ipairs(api.nvim_list_bufs()) do
+			if api.nvim_buf_is_loaded(bufnr) and vim.tbl_contains(cfg.filetypes, vim.bo[bufnr].filetype) then
+				attach_enter(bufnr)
+			end
+		end
 	end
 
 	-- Clean up tracking state when a buffer is deleted. No pattern:
@@ -53,7 +80,7 @@ function M.setup(user)
 	-- callback is needed. Tree-sitter owns the incremental parse cache; parse()
 	-- updates it after edits and is a cheap no-op when the buffer is unchanged.
 	api.nvim_set_decoration_provider(NAMESPACE, {
-		on_win = function(_, _, bufnr, topline, botline)
+		on_win = function(_, winid, bufnr, topline, botline)
 			if not vim.tbl_contains(cfg.filetypes, vim.bo[bufnr].filetype) then
 				return false
 			end
@@ -101,21 +128,27 @@ function M.setup(user)
 			-- (*, _, `, ~) which shifts visual column positions relative to
 			-- buffer positions. This breaks extmark column coordinates used by
 			-- links and markers.
-			local winid = vim.fn.win_findbuf(bufnr)[1]
-			local conceal = winid and vim.wo[winid].conceallevel or 0
+			local conceal = vim.wo[winid].conceallevel
 
-			if conceal == 0 then
-				-- Inline trees are needed only for the two inline renderers. Asking the
-				-- child parser to parse here keeps them synchronized with this redraw.
+			if conceal == 0 and (cfg.links.enabled or cfg.markers.enabled) then
+				-- One pass over the inline trees for both renderers. In long yap
+				-- sessions most inline regions are off screen.
 				local inline = parser:children().markdown_inline
 				local itrees = inline and inline:parse()
+				local visible = {}
+				for _, tree in ipairs(itrees or {}) do
+					local srow, _, erow = tree:root():range()
+					if erow >= topline and srow < last then
+						visible[#visible + 1] = tree
+					end
+				end
 
 				if cfg.links.enabled then
-					links.render(NAMESPACE, bufnr, topline, last, itrees, root)
+					links.render(NAMESPACE, bufnr, topline, last, visible, root)
 				end
 
 				if cfg.markers.enabled then
-					markers.render(NAMESPACE, bufnr, topline, last, itrees, root)
+					markers.render(NAMESPACE, bufnr, topline, last, visible, root)
 				end
 			end
 		end,

@@ -144,4 +144,23 @@ function M.setup(bufnr)
 	})
 end
 
+---Remove only mappings still owned by touchup (don't delete user replacements).
+function M.disable(bufnr)
+	for _, map in ipairs({
+		{ "<CR>", "<Plug>(touchup-smart-enter)" },
+		{ "<C-T>", "<Plug>(touchup-indent)" },
+		{ "<C-D>", "<Plug>(touchup-dedent)" },
+		{ "<Plug>(touchup-smart-enter)", "Smart list Enter" },
+		{ "<Plug>(touchup-indent)", "Indent and renumber list" },
+		{ "<Plug>(touchup-dedent)", "Dedent and renumber list" },
+	}) do
+		for _, m in ipairs(api.nvim_buf_get_keymap(bufnr, "i")) do
+			if m.lhs == map[1] and (m.rhs == map[2] or m.desc == map[2]) then
+				vim.keymap.del("i", map[1], { buffer = bufnr })
+				break
+			end
+		end
+	end
+end
+
 return M

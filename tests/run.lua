@@ -348,6 +348,39 @@ do
 	api.nvim_buf_set_extmark = orig_set
 end
 
+-- Cached spans before and after the viewport must not be visited, while
+-- a region opened above the viewport must still paint the visible rows.
+do
+	local api = vim.api
+	local orig_set = api.nvim_buf_set_extmark
+	local marks = {}
+	api.nvim_buf_set_extmark = function(_, _, row, _, opts)
+		marks[#marks + 1] = { row, opts.end_row }
+		return 0
+	end
+	local b = api.nvim_create_buf(false, true)
+	local lines = {}
+	for i = 1, 200 do
+		lines[#lines + 1] = "<!-- note -->"
+	end
+	lines[#lines + 1] = "<!-- pitel:tool {} -->"
+	for i = 1, 20 do
+		lines[#lines + 1] = "result"
+	end
+	lines[#lines + 1] = "<!-- /pitel:tool -->"
+	for i = 1, 200 do
+		lines[#lines + 1] = "<!-- note -->"
+	end
+	api.nvim_buf_set_lines(b, 0, -1, false, lines)
+	commentblocks.render("ns", b, 205, 210)
+	ok(#marks == 1 and marks[1][1] == 205 and marks[1][2] == 210, "cached tool region straddling viewport")
+	marks = {}
+	commentblocks.render("ns", b, 225, 226)
+	ok(#marks == 2 and marks[1][1] == 225, "cached comment after long region")
+	api.nvim_buf_set_extmark = orig_set
+	commentblocks.clear(b)
+end
+
 -- ---------------------------------------------------------------------------
 -- enter (smart_enter callback)
 -- ---------------------------------------------------------------------------
@@ -478,6 +511,41 @@ check_shift("dedent: checkbox follows sibling", "3. [x] task", "99. [x] task", {
 check_shift("dedent: + bullet unchanged", "+ item", "+ item", { "1. a" })
 check_shift("dedent: bullet ignored, resets to 1", "1. item", "5. item", { "- bullet" })
 check_shift("dedent: non-list resets to 1", "1. item", "5. item", { "plain text" })
+
+-- ---------------------------------------------------------------------------
+-- disable / re-enable
+-- ---------------------------------------------------------------------------
+suite("disable")
+local touchup = require("touchup")
+local b = enter_buf
+api.nvim_set_current_buf(b)
+ok(vim.fn.exists(":TouchupDisable") == 2, "disable command exists")
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == "<Plug>(touchup-smart-enter)", "smart Enter installed")
+local orig_provider = api.nvim_set_decoration_provider
+local disabled = false
+api.nvim_set_decoration_provider = function(ns, opts)
+	if vim.tbl_isempty(opts) then disabled = true end
+	return orig_provider(ns, opts)
+end
+vim.cmd.TouchupDisable()
+api.nvim_set_decoration_provider = orig_provider
+ok(disabled, "decoration provider disabled")
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == nil, "Enter mapping removed")
+ok(vim.fn.maparg("<C-t>", "i", false, true).rhs == nil, "indent mapping removed")
+ok(vim.fn.maparg("<C-d>", "i", false, true).rhs == nil, "dedent mapping removed")
+ok(#api.nvim_get_autocmds({ group = "Touchup" }) == 0, "autocmds removed")
+local later = api.nvim_create_buf(false, true)
+api.nvim_set_current_buf(later)
+vim.bo[later].filetype = "markdown"
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == nil, "new markdown buffer stays disabled")
+touchup.setup()
+api.nvim_set_current_buf(b)
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == "<Plug>(touchup-smart-enter)", "setup re-enables existing buffer")
+api.nvim_set_current_buf(later)
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == "<Plug>(touchup-smart-enter)", "setup re-enables new buffer")
+vim.keymap.set("i", "<CR>", "user-map", { buffer = later })
+vim.cmd.TouchupDisable()
+ok(vim.fn.maparg("<CR>", "i", false, true).rhs == "user-map", "disable preserves user-replaced mapping")
 
 -- ---------------------------------------------------------------------------
 print(string.format("\n%d/%d passed, %d failed", checks - failures, checks, failures))

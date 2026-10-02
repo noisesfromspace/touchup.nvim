@@ -7,7 +7,7 @@ local query
 ---Dim emphasis, strikethrough and code delimiters (**, *, ~~, `) for a range.
 ---Delimiters inside headings are left alone; the heading styling is
 ---strong enough and decoupling underline color from fg is fragile.
----itrees is one tree per inline region in the buffer.
+---itrees contains only inline regions overlapping the visible range.
 function M.render(ns, bufnr, start_row, end_row, itrees, block_root)
 	if not itrees then
 		return
@@ -21,11 +21,7 @@ function M.render(ns, bufnr, start_row, end_row, itrees, block_root)
 	end
 
 	for _, tree in ipairs(itrees) do
-		-- itrees is one tree per inline region in the whole buffer; skip
-		-- trees outside the visible range before creating a query cursor.
-		local tsr, _, ter = tree:root():range()
-		if ter >= start_row and tsr < end_row then
-			for _, node in query:iter_captures(tree:root(), bufnr, start_row, end_row) do
+		for _, node in query:iter_captures(tree:root(), bufnr, start_row, end_row) do
 			local srow, scol, erow, ecol = node:range()
 			if srow == erow then
 				local text = vim.treesitter.get_node_text(node, bufnr)
@@ -81,7 +77,6 @@ function M.render(ns, bufnr, start_row, end_row, itrees, block_root)
 						})
 					end
 				end
-			end
 			end
 		end
 	end

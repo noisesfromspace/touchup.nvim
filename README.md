@@ -97,6 +97,10 @@ Unchecked (`[ ]`) always renders as a plain space and isn't customizable.
 
 All highlight groups are defined with `default = true`, so your colorscheme wins. Override any `Touchup*` group if you want different colors.
 
+`:TouchupDisable` stops rendering and removes touchup's buffer-local Enter/indent
+mappings and autocmds. Run `require("touchup").setup()` to enable it again
+(including already-open Markdown buffers).
+
 ## The rest of the stack
 
 touchup only decorates. This is the setup it is built to sit next to:

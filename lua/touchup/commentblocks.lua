@@ -186,9 +186,25 @@ end
 ---opener extends its background over the whole region (result text,
 ---pitel:ui subsection) up to its closer.
 function M.render(ns, bufnr, start_row, end_row)
-	for _, s in ipairs(current_spans(bufnr)) do
+	local spans = current_spans(bufnr)
+	-- Find the first span whose exclusive end is past the viewport. Spans
+	-- are ordered and non-overlapping, so earlier ones cannot be visible.
+	local lo, hi = 1, #spans
+	while lo <= hi do
+		local mid = math.floor((lo + hi) / 2)
+		if spans[mid][2] <= start_row then
+			lo = mid + 1
+		else
+			hi = mid - 1
+		end
+	end
+	for i = lo, #spans do
+		local s = spans[i]
+		if s[1] >= end_row then
+			break
+		end
 		local srow, erow, ctype, lstart, lend = s[1], s[2], s[3], s[4], s[5]
-		if erow > start_row and srow < end_row then
+		if erow > start_row then
 			-- Clamp to the drawn range: ephemeral marks do not survive the
 			-- redraw, so covering rows that are not being drawn only costs
 			-- time. A region straddling the top of the window still gets its
