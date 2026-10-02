@@ -13,6 +13,7 @@ local quotes = require("touchup.quotes")
 local admonitions = require("touchup.admonitions")
 local links = require("touchup.links")
 local enter = require("touchup.enter")
+local yap = require("touchup.yap")
 
 local NAMESPACE = api.nvim_create_namespace("touchup")
 local GROUP = api.nvim_create_augroup("Touchup", { clear = true })
@@ -108,8 +109,12 @@ function M.setup(user)
 				codeblocks.render(NAMESPACE, bufnr, topline, last, root)
 			end
 
-			if cfg.comment_blocks.enabled then
-				commentblocks.render(NAMESPACE, bufnr, topline, last)
+			if cfg.comment_blocks.enabled or cfg.yap.enabled then
+				commentblocks.render(NAMESPACE, bufnr, topline, last, cfg.comment_blocks.enabled, cfg.yap.enabled)
+			end
+
+			if cfg.yap.enabled then
+				yap.render(NAMESPACE, bufnr, topline, last, root)
 			end
 
 			if cfg.checkboxes.enabled then

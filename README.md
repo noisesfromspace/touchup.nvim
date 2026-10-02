@@ -16,6 +16,7 @@ Most markdown plugins make notes prettier by hiding things: URLs collapse, multi
 - Link brackets, parens and URLs are dimmed so labels read like prose.
 - GFI admonitions (`[!NOTE]`, `[!WARNING]`, etc.) get type-colored labels.
 - H1 and H2 get underlines. The `#` markers stay where they are.
+- Yap role headings (`# @user`, `# @assistant`) get distinct colors; recognizable success/error lines inside `yap:tool` results are colored too (confirmations, errors and exit codes). No text is hidden.
 - Enter continues a list item (a checkbox item continues unchecked). Enter on an empty item exits the list.
 
 ## What it won't do
@@ -73,6 +74,7 @@ require("touchup").setup({
   },
   code_blocks = { enabled = true },
   comment_blocks = { enabled = true },
+  yap = { enabled = true }, -- role headings and tool result status lines
   markers = { enabled = true },
   quotes = { enabled = true },
   enter = { enabled = true },

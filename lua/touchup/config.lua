@@ -12,6 +12,7 @@ M.defaults = {
 	comment_blocks = {
 		enabled = true,
 	},
+	yap = { enabled = true },
 	checkboxes = {
 		enabled = true,
 		-- Obsidian-style checkbox states. Standard `[ ]`/`[x]` are handled via

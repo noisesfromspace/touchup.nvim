@@ -44,6 +44,7 @@ ok(cfg.enter.enabled == true, "enter default enabled")
 ok(cfg.links.enabled == true, "links default enabled")
 ok(cfg.admonitions.enabled == true, "admonitions default enabled")
 ok(cfg.comment_blocks.enabled == true, "comment_blocks default enabled")
+ok(cfg.yap.enabled == true, "yap styling default enabled")
 ok(vim.deep_equal(cfg.filetypes, { "markdown" }), "filetypes default")
 ok(cfg.headings == nil, "headings config removed")
 
@@ -232,6 +233,8 @@ end
 type_is("thinking", "<!-- pitel:thinking")
 type_is("error", "<!-- pitel:error")
 type_is("tool", '<!-- pitel:tool {"id":"call_1"} -->')
+type_is("tool", "<!-- yap:tool {} -->")
+type_is("error", "<!-- yap:error")
 type_is("usage", "<!-- pitel:usage {} -->")
 type_is("note", "<!-- note")
 type_is("todo", "  <!-- todo: indent ok")
@@ -271,6 +274,8 @@ local function shapes(lines)
 end
 
 ok(shapes({}) == "", "no lines -> no spans")
+ok(shapes({ "<!-- yap:tool {} -->", "ok", "<!-- /yap:tool -->" }) == "0-3:tool", "yap tool spans result")
+ok(shapes({ "<!-- yap:tool", "{}", "-->", "error: missing", "<!-- /yap:tool -->" }) == "0-5:tool", "multi-line yap tool")
 ok(shapes({ "plain text" }) == "", "no comments -> no spans")
 ok(
 	shapes({ "<!-- pitel:tool {}", "result", "<!-- /pitel:tool -->" }) == "0-3:tool",
@@ -379,6 +384,58 @@ do
 	ok(#marks == 2 and marks[1][1] == 225, "cached comment after long region")
 	api.nvim_buf_set_extmark = orig_set
 	commentblocks.clear(b)
+end
+
+-- ---------------------------------------------------------------------------
+-- yap styling: exact headings and tool-scoped statuses
+suite("yap styling")
+local api = vim.api
+local yap = require("touchup.yap")
+ok(yap.role("# @user") == "user" and yap.role("# @assistant") == "assistant", "exact role headings")
+ok(yap.role("## @user") == nil and yap.role("# @user extra") == nil, "not prose or subheadings")
+do
+	local orig = api.nvim_buf_set_extmark
+	local marks = {}
+	api.nvim_buf_set_extmark = function(_, _, row, _, opts)
+		marks[#marks + 1] = { row, opts.hl_group }
+		return 0
+	end
+	local buf = api.nvim_create_buf(false, true)
+	api.nvim_buf_set_lines(buf, 0, -1, false, { "# @user", "```", "# @user", "```", "# @assistant", "# ordinary" })
+	local root = vim.treesitter.get_parser(buf, "markdown"):parse()[1]:root()
+	yap.render("ns", buf, 0, 6, root)
+	ok(vim.deep_equal(marks, { { 0, "TouchupYapUser" }, { 4, "TouchupYapAssistant" } }), "actual role headings, not fenced output")
+	api.nvim_buf_set_extmark = orig
+end
+ok(commentblocks.status_line("Successfully wrote 3 bytes", true, false) == "TouchupToolSuccess", "confirmation")
+ok(commentblocks.status_line("error: missing tool", true, false) == "TouchupToolError", "tool error")
+ok(commentblocks.status_line("[exit code 2]", false, true) == "TouchupToolError", "failed exit")
+ok(commentblocks.status_line("[exit code 0]", false, true) == "TouchupToolSuccess", "successful exit")
+ok(commentblocks.status_line("[curl exit code 7]", false, true) == "TouchupToolError", "curl failure")
+ok(commentblocks.status_line("[exit code 2]", false, false) == nil, "nontrailing exit text not a status")
+do
+	local orig = api.nvim_buf_set_extmark
+	local marks = {}
+	api.nvim_buf_set_extmark = function(_, _, row, _, opts)
+		if opts.hl_group == "TouchupToolSuccess" or opts.hl_group == "TouchupToolError" then
+			marks[#marks + 1] = { row, opts.hl_group }
+		end
+		return 0
+	end
+	local buf = api.nvim_create_buf(false, true)
+	api.nvim_buf_set_lines(buf, 0, -1, false, {
+		"Successfully outside", "<!-- yap:tool {} -->", "Successfully replaced 1 block(s).",
+		"<!-- /yap:tool -->", "<!-- yap:tool", "{}", "-->", "error: missing tool",
+		"<!-- /yap:tool -->", "<!-- yap:tool {} -->", "output", "[exit code 3]",
+		"<!-- /yap:tool -->", "<!-- pitel:tool {} -->", "error: legacy", "<!-- /pitel:tool -->",
+	})
+	commentblocks.render("ns", buf, 0, 16, false, true)
+	ok(vim.deep_equal(marks, { { 2, "TouchupToolSuccess" }, { 7, "TouchupToolError" }, { 11, "TouchupToolError" } }), "only yap tool status lines styled")
+	marks = {}
+	commentblocks.render("ns", buf, 7, 8, false, true)
+	ok(vim.deep_equal(marks, { { 7, "TouchupToolError" } }), "status with opener off screen")
+	api.nvim_buf_set_extmark = orig
+	commentblocks.clear(buf)
 end
 
 -- ---------------------------------------------------------------------------
