@@ -386,6 +386,42 @@ do
 	commentblocks.clear(b)
 end
 
+-- Append-aware span cache: streaming appends must produce exactly the same
+-- spans as a fresh full rescan, and a non-append edit must still be correct.
+do
+	local api = vim.api
+	local b = api.nvim_create_buf(false, true)
+	local function full()
+		return commentblocks.spans(api.nvim_buf_get_lines(b, 0, -1, false))
+	end
+	local function cached()
+		return commentblocks._spans(b)
+	end
+
+	api.nvim_buf_set_lines(b, 0, -1, false, {
+		"<!-- yap:tool {} -->", "result", "<!-- /yap:tool -->",
+	})
+	cached() -- establish the cache (full scan)
+
+	-- Pure appends (streaming): open a tool region, grow it, close it, add prose.
+	api.nvim_buf_set_lines(b, -1, -1, false, { "<!-- yap:tool {} -->", "out" })
+	ok(vim.deep_equal(cached(), full()), "append: open tool region matches full scan")
+	api.nvim_buf_set_lines(b, -1, -1, false, { "more out", "```", "fenced", "```" })
+	ok(vim.deep_equal(cached(), full()), "append: growing tool region matches full scan")
+	api.nvim_buf_set_lines(b, -1, -1, false, { "<!-- /yap:tool -->" })
+	ok(vim.deep_equal(cached(), full()), "append: closing tool region matches full scan")
+	api.nvim_buf_set_lines(b, -1, -1, false, { "<!-- yap:thinking", "hmm", "-->" })
+	ok(vim.deep_equal(cached(), full()), "append: thinking block matches full scan")
+	api.nvim_buf_set_lines(b, -1, -1, false, { "plain text" })
+	ok(vim.deep_equal(cached(), full()), "append: trailing prose matches full scan")
+
+	-- A non-append edit (in-place) must fall back to a full scan.
+	api.nvim_buf_set_lines(b, 0, -1, false, { "<!-- pitel:tool {}", "x", "<!-- /pitel:tool -->" })
+	ok(vim.deep_equal(cached(), full()), "non-append edit matches full scan")
+
+	commentblocks.clear(b)
+end
+
 -- ---------------------------------------------------------------------------
 -- yap styling: exact headings and tool-scoped statuses
 suite("yap styling")
