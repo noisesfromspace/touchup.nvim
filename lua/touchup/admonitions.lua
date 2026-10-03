@@ -34,7 +34,6 @@ function M.render(ns, bufnr, start_row, end_row, root)
 				end_col = ecol,
 				hl_group = hl,
 				priority = 150,
-				ephemeral = true,
 			})
 			-- Color the > markers on all lines of the admonition
 			for r = srow, erow - 1 do
@@ -45,7 +44,6 @@ function M.render(ns, bufnr, start_row, end_row, root)
 						end_col = gt,
 						hl_group = hl,
 						priority = 150,
-						ephemeral = true,
 					})
 				end
 			end

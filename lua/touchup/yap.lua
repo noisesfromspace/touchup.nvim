@@ -18,7 +18,7 @@ function M.render(ns, bufnr, start_row, end_row, root)
 		local group = role == "user" and "TouchupYapUser" or role == "assistant" and "TouchupYapAssistant"
 		if group then
 			api.nvim_buf_set_extmark(bufnr, ns, row, 0, {
-				end_col = #line, hl_group = group, priority = 160, ephemeral = true,
+				end_col = #line, hl_group = group, priority = 160,
 			})
 		end
 	end

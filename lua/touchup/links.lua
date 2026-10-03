@@ -158,7 +158,6 @@ local function style_node_children(ns, bufnr, node, label_type)
 				virt_text = link_text_segments(child, bufnr),
 				virt_text_pos = "overlay",
 				priority = 150,
-				ephemeral = true,
 			})
 		elseif not child:named() or t == "link_destination" then
 			local text = vim.treesitter.get_node_text(child, bufnr)
@@ -167,7 +166,6 @@ local function style_node_children(ns, bufnr, node, label_type)
 				virt_text = { { text, "TouchupDim" } },
 				virt_text_pos = "overlay",
 				priority = 150,
-				ephemeral = true,
 			})
 		end
 	end
@@ -182,7 +180,6 @@ local function style_autolink(ns, bufnr, node)
 		virt_text = M.build_autolink_segments(text),
 		virt_text_pos = "overlay",
 		priority = 150,
-		ephemeral = true,
 	})
 end
 

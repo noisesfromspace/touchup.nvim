@@ -34,8 +34,8 @@ local function is_task(node, line)
 	return line:sub(c1 + 1):match("^%s*%[.%]") ~= nil
 end
 
----Render list bullet icons for a range. Called from the decoration provider,
----so extmarks are ephemeral and root is the shared parse tree.
+---Render list bullet icons for a range. Marks are persistent; init.lua clears
+---and re-renders them only when the buffer or viewport changes.
 function M.render(ns, bufnr, icons, start_row, end_row, root)
 	if not icons or #icons == 0 then
 		return
@@ -65,7 +65,6 @@ function M.render(ns, bufnr, icons, start_row, end_row, root)
 						virt_text = { { icon .. " ", hl_map[node:type()] or "TouchupBulletDash" } },
 						virt_text_pos = "overlay",
 						hl_mode = "combine",
-						ephemeral = true,
 					})
 				end
 			end

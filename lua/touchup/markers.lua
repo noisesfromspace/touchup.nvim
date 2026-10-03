@@ -65,7 +65,6 @@ function M.render(ns, bufnr, start_row, end_row, itrees, block_root)
 							end_col = scol + lead,
 							hl_group = "TouchupDim",
 							priority = 150,
-							ephemeral = true,
 						})
 					end
 					if trail > 0 and trail < ecol - scol then
@@ -73,7 +72,6 @@ function M.render(ns, bufnr, start_row, end_row, itrees, block_root)
 							end_col = ecol,
 							hl_group = "TouchupDim",
 							priority = 150,
-							ephemeral = true,
 						})
 					end
 				end

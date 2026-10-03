@@ -4,9 +4,9 @@ local api = vim.api
 
 local query
 
----Render checkbox state icons for a range. Called from the decoration provider,
----so extmarks are ephemeral and root is the shared parse tree. `icons` is
----`cfg.checkboxes.icons` (built-in states merged with any user overrides).
+---Render checkbox state icons for a range. Marks are persistent; init.lua
+---clears and re-renders them only when the buffer or viewport changes.
+---`icons` is `cfg.checkboxes.icons` (built-in states merged with user overrides).
 function M.render(ns, bufnr, icons, start_row, end_row, root)
 	if not query then
 		query = vim.treesitter.query.parse(
@@ -27,7 +27,6 @@ function M.render(ns, bufnr, icons, start_row, end_row, root)
 				end_col = c0 + 2,
 				virt_text = { { cfg.text, cfg.hl } },
 				virt_text_pos = "overlay",
-				ephemeral = true,
 			})
 		end
 	end
@@ -47,19 +46,16 @@ function M.render(ns, bufnr, icons, start_row, end_row, root)
 					end_col = e - 2,
 					virt_text = { { "[", "TouchupCheckboxBracket" } },
 					virt_text_pos = "overlay",
-					ephemeral = true,
 				})
 				api.nvim_buf_set_extmark(bufnr, ns, row, e - 2, {
 					end_col = e - 1,
 					virt_text = { { cfg.text, cfg.hl } },
 					virt_text_pos = "overlay",
-					ephemeral = true,
 				})
 				api.nvim_buf_set_extmark(bufnr, ns, row, e - 1, {
 					end_col = e,
 					virt_text = { { "]", "TouchupCheckboxBracket" } },
 					virt_text_pos = "overlay",
-					ephemeral = true,
 				})
 			end
 		end

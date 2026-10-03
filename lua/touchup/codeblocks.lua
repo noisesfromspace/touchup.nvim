@@ -4,8 +4,8 @@ local api = vim.api
 
 local query
 
----Render code block backgrounds for a range. Called from the decoration provider,
----so extmarks are ephemeral and root is the shared parse tree.
+---Render code block backgrounds for a range. Marks are persistent; init.lua
+---clears and re-renders them only when the buffer or viewport changes.
 function M.render(ns, bufnr, start_row, end_row, root)
 	if not query then
 		query = vim.treesitter.query.parse("markdown", "(fenced_code_block) @block")
@@ -17,7 +17,6 @@ function M.render(ns, bufnr, start_row, end_row, root)
 			end_row = erow,
 			hl_group = "TouchupCodeBlock",
 			hl_eol = true,
-			ephemeral = true,
 		})
 	end
 end

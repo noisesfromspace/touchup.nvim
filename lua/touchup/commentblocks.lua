@@ -390,17 +390,16 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 		end
 		local srow, erow, ctype, lstart, lend = s[1], s[2], s[3], s[4], s[5]
 		if erow > start_row and background ~= false then
-			-- Clamp to the drawn range: ephemeral marks do not survive the
-			-- redraw, so covering rows that are not being drawn only costs
-			-- time. A region straddling the top of the window still gets its
-			-- background (the mark starts at start_row).
+			-- Clamp to the rendered range (viewport + margin): covering rows
+			-- far off screen only costs extmark range bookkeeping. A region
+			-- straddling the top of the window still gets its background (the
+			-- mark starts at start_row).
 			local a = srow < start_row and start_row or srow
 			local b = erow > end_row and end_row or erow
 			api.nvim_buf_set_extmark(bufnr, ns, a, 0, {
 				end_row = b,
 				hl_group = "TouchupCommentBlock",
 				hl_eol = true,
-				ephemeral = true,
 			})
 
 			-- Color the type word on the opener line, admonition-style.
@@ -410,7 +409,6 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 					end_col = lend,
 					hl_group = type_hl[ctype] or "TouchupCommentBlockLabel",
 					priority = 150,
-					ephemeral = true,
 				})
 			end
 		end
@@ -426,7 +424,7 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 					local group = M.status_line(line, row == s[6], tail)
 					if group then
 						api.nvim_buf_set_extmark(bufnr, ns, row, 0, {
-							end_col = #line, hl_group = group, priority = 160, ephemeral = true,
+							end_col = #line, hl_group = group, priority = 160,
 						})
 					end
 				end
