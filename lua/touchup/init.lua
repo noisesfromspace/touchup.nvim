@@ -37,7 +37,7 @@ function M.disable()
 		end
 	end
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
-		commentblocks.clear(bufnr)
+		commentblocks.reset(bufnr)
 	end
 	attached = {}
 end

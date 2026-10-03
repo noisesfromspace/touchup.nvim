@@ -295,15 +295,23 @@ local function ensure_attached(bufnr)
 	end
 end
 
----Drop a buffer's cached spans and listener (called on BufDelete).
+---Drop a buffer's cached spans and tracking (called on BufDelete). The
+---on_lines listener dies with the buffer, so reset everything; this also
+---guards against Neovim reusing the buffer number for a later buffer.
 function M.clear(bufnr)
 	cache[bufnr] = nil
 	line_count[bufnr] = nil
 	nonappend[bufnr] = nil
-	if attached[bufnr] then
-		attached[bufnr] = nil
-		pcall(api.nvim_buf_detach, bufnr)
-	end
+	attached[bufnr] = nil
+end
+
+---Drop only the scan cache (called on TouchupDisable). Keeps the listener
+---attached: there is no nvim_buf_detach, and resetting `attached` here would
+---attach a second listener on re-render, whose stale line count marks every
+---pure append as an edit (defeating the incremental scan).
+function M.reset(bufnr)
+	cache[bufnr] = nil
+	nonappend[bufnr] = nil
 end
 
 local function current_spans(bufnr)
