@@ -422,6 +422,45 @@ do
 	commentblocks.clear(b)
 end
 
+-- A reload (`:e!`, autoread/checktime) replaces the buffer text without any
+-- on_lines event and detaches the listener, so the cache must be invalidated
+-- through on_reload/on_detach. Serving the old spans made render throw
+-- "Invalid 'col': out of range" on the shorter reloaded lines.
+do
+	local api = vim.api
+	local path = vim.fn.tempname() .. ".md"
+	local function write(lines)
+		local fd = assert(io.open(path, "w"))
+		fd:write(table.concat(lines, "\n") .. "\n")
+		fd:close()
+	end
+
+	write({ "# @assistant", "<!-- note -->", "text" })
+	local orig_autoread = vim.o.autoread
+	vim.o.autoread = true
+	vim.cmd.edit(path)
+	local rb = api.nvim_get_current_buf()
+	local function full()
+		return commentblocks.spans(api.nvim_buf_get_lines(rb, 0, -1, false))
+	end
+	commentblocks._spans(rb) -- establish the cache (full scan)
+
+	write({ "# @assistant", "x", "y" }) -- same line count, shorter lines
+	vim.cmd("checktime")
+	ok(vim.deep_equal(commentblocks._spans(rb), full()), "reload: cached spans match a full scan")
+	ok(pcall(commentblocks.render, api.nvim_create_namespace("t"), rb, 0, 3), "reload: render does not raise")
+
+	-- The listener survives the reload: a later append must stay consistent.
+	api.nvim_buf_set_lines(rb, -1, -1, false, { "<!-- yap:thinking", "hmm", "-->" })
+	ok(vim.deep_equal(commentblocks._spans(rb), full()), "reload: append after reload matches full scan")
+
+	vim.o.autoread = orig_autoread
+	commentblocks.clear(rb)
+	os.remove(path)
+	vim.cmd("silent! bwipeout!")
+	api.nvim_set_current_buf(api.nvim_create_buf(false, true))
+end
+
 -- ---------------------------------------------------------------------------
 -- yap styling: exact headings and tool-scoped statuses
 suite("yap styling")

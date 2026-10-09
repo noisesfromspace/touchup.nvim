@@ -262,6 +262,10 @@ end
 ---the settled history above it is kept. Non-append edits (deletions,
 ---:YapClear, in-place edits) are detected through a per-buffer on_lines
 ---listener and fall back to a full scan, which is correct and infrequent.
+---A reload (`:e!`, autoread/checktime) replaces the text without an
+---on_lines event and additionally detaches the listener, so it is tracked
+---through on_reload/on_detach; missing those kept stale spans and made
+---render throw `Invalid 'col': out of range` on the shorter new lines.
 local cache = {} -- bufnr -> { tick, list, scanned, resume }
 local line_count = {} -- bufnr -> line count after the last on_lines event
 local nonappend = {} -- bufnr -> true when a non-append change happened since the last scan
@@ -288,6 +292,17 @@ local function ensure_attached(bufnr)
 			-- drifts on an emptied buffer, where nvim_buf_line_count reports 1 for
 			-- the single empty "" line while the logical count is 0.
 			line_count[bufnr] = api.nvim_buf_line_count(bufnr)
+		end,
+		on_reload = function()
+			-- The whole buffer was replaced (on_lines never fires): every span
+			-- may have moved, so force a full scan.
+			nonappend[bufnr] = true
+			line_count[bufnr] = api.nvim_buf_line_count(bufnr)
+		end,
+		on_detach = function()
+			-- `:e!` detaches listeners; forget ours so the next scan re-attaches
+			-- (and marks the unknown history as a full rescan).
+			attached[bufnr] = nil
 		end,
 	})
 	if not ok then
