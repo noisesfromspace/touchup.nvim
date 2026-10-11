@@ -403,7 +403,7 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 		if s[1] >= end_row then
 			break
 		end
-		local srow, erow, ctype, lstart, lend = s[1], s[2], s[3], s[4], s[5]
+		local srow, erow, ctype = s[1], s[2], s[3]
 		if erow > start_row and background ~= false then
 			-- Clamp to the rendered range (viewport + margin): covering rows
 			-- far off screen only costs extmark range bookkeeping. A region
@@ -420,11 +420,21 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 			-- Color the type word on the opener line, admonition-style.
 			-- Only meaningful when the opener is drawn.
 			if ctype and srow >= start_row and srow < end_row then
-				api.nvim_buf_set_extmark(bufnr, ns, srow, lstart - 1, {
-					end_col = lend,
-					hl_group = type_hl[ctype] or "TouchupCommentBlockLabel",
-					priority = 150,
-				})
+				-- Cached span columns can become stale if a buffer changes while a
+				-- scheduled render is pending. Re-read the opener so the extmark
+				-- always uses coordinates for the current line.
+				local line = api.nvim_buf_get_lines(bufnr, srow, srow + 1, false)[1]
+				local live_type, live_start, live_end
+				if line then
+					live_type, live_start, live_end = M.type_of(line)
+				end
+				if live_type == ctype then
+					api.nvim_buf_set_extmark(bufnr, ns, srow, live_start - 1, {
+						end_col = live_end,
+						hl_group = type_hl[ctype] or "TouchupCommentBlockLabel",
+						priority = 150,
+					})
+				end
 			end
 		end
 		if statuses and s[7] then

@@ -353,6 +353,28 @@ do
 	api.nvim_buf_set_extmark = orig_set
 end
 
+-- The label mark must use coordinates from the live opener, not cached columns.
+-- (The diagnostic accessor exposes the cache so this stale-coordinate case is deterministic.)
+do
+	local api = vim.api
+	local orig_set = api.nvim_buf_set_extmark
+	local marks = {}
+	api.nvim_buf_set_extmark = function(_, _, row, col, opts)
+		if opts.end_col then
+			marks[#marks + 1] = { row = row, col = col, end_col = opts.end_col }
+		end
+		return 0
+	end
+	local b = api.nvim_create_buf(false, true)
+	api.nvim_buf_set_lines(b, 0, -1, false, { "<!-- longlabel blah" })
+	local spans = commentblocks._spans(b)
+	spans[1][4], spans[1][5] = 1000, 1001 -- simulate stale cached coordinates
+	commentblocks.render("ns", b, 0, 1)
+	ok(#marks == 1 and marks[1].col == 5 and marks[1].end_col == 14, "comment label coordinates come from the live opener line")
+	api.nvim_buf_set_extmark = orig_set
+	commentblocks.clear(b)
+end
+
 -- Cached spans before and after the viewport must not be visited, while
 -- a region opened above the viewport must still paint the visible rows.
 do
