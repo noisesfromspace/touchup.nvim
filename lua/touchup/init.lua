@@ -225,6 +225,14 @@ function M.setup(user)
 
 	api.nvim_create_user_command("TouchupDisable", M.disable, { desc = "Disable touchup rendering and mappings" })
 
+	-- `:colorscheme` starts with `:hi clear`, which removes every touchup group,
+	-- and a scheme can also re-color the groups ours are built from. Redefine
+	-- them (and re-copy the CursorLine backgrounds) after the new theme is in.
+	api.nvim_create_autocmd("ColorScheme", {
+		group = GROUP,
+		callback = hl.setup,
+	})
+
 	-- Smart Enter
 	if cfg.enter.enabled then
 		api.nvim_create_autocmd("FileType", {

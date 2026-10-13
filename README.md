@@ -97,7 +97,7 @@ require("touchup").setup({
 
 Unchecked (`[ ]`) always renders as a plain space and isn't customizable.
 
-All highlight groups are defined with `default = true`, so your colorscheme wins. Override any `Touchup*` group if you want different colors.
+All highlight groups are defined with `default = true`, so your colorscheme wins. Override any `Touchup*` group if you want different colors. The block backgrounds (`TouchupCommentBlock`, `TouchupCodeBlock`, `TouchupQuote`) copy `CursorLine`'s attributes rather than linking to it, because a link is resolved in the window's highlight namespace and a plugin that remaps `CursorLine` for one window would blank them there; they re-copy on `ColorScheme`. A `Touchup*` group you define yourself is never overwritten.
 
 `:TouchupDisable` stops rendering and removes touchup's buffer-local Enter/indent
 mappings and autocmds. Run `require("touchup").setup()` to enable it again

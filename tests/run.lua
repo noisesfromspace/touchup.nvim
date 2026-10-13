@@ -667,6 +667,47 @@ check_shift("dedent: bullet ignored, resets to 1", "1. item", "5. item", { "- bu
 check_shift("dedent: non-list resets to 1", "1. item", "5. item", { "plain text" })
 
 -- ---------------------------------------------------------------------------
+-- highlight groups: block backgrounds copy CursorLine
+-- ---------------------------------------------------------------------------
+suite("highlight groups")
+local hl_bg = function(name)
+	return api.nvim_get_hl(0, { name = name, link = false }).bg
+end
+-- A window's highlight namespace can remap a group for that window only
+-- (neogit remaps CursorLine), so the backgrounds must not delegate to another
+-- group's definition: they own the attributes and resolve to them everywhere.
+api.nvim_set_hl(0, "CursorLine", { bg = 0x223344 })
+require("touchup").setup()
+ok(hl_bg("TouchupCommentBlock") == 0x223344, "comment block background copies CursorLine")
+ok(hl_bg("TouchupCodeBlock") == 0x223344, "code block background copies CursorLine")
+ok(hl_bg("TouchupQuote") == 0x223344, "quote background copies CursorLine")
+ok(
+	api.nvim_get_hl(0, { name = "TouchupCommentBlock", link = true }).link == nil,
+	"background group is not a link"
+)
+
+-- The copy has to follow the theme, both when a scheme clears the groups (every
+-- `:colorscheme` starts with `:hi clear`) and when it only re-colors CursorLine.
+api.nvim_set_hl(0, "CursorLine", { bg = 0x445566 })
+vim.cmd("doautocmd ColorScheme")
+ok(hl_bg("TouchupCommentBlock") == 0x445566, "background follows CursorLine on ColorScheme")
+ok(hl_bg("TouchupCodeBlock") == 0x445566, "code block background follows ColorScheme")
+
+-- A group the user defined is theirs to keep.
+api.nvim_set_hl(0, "TouchupCommentBlock", { bg = 0xabcdef })
+api.nvim_set_hl(0, "CursorLine", { bg = 0x111111 })
+vim.cmd("doautocmd ColorScheme")
+ok(hl_bg("TouchupCommentBlock") == 0xabcdef, "user-defined background group survives ColorScheme")
+ok(hl_bg("TouchupCodeBlock") == 0x111111, "untouched background group still follows CursorLine")
+
+-- The pre-copy definition (a link to CursorLine) is recognized as touchup's and
+-- converted, so an upgrade in a running session does not leave a link behind.
+api.nvim_set_hl(0, "TouchupQuote", { link = "CursorLine", default = true })
+require("touchup.hl").setup()
+ok(hl_bg("TouchupQuote") == 0x111111, "a legacy link definition is converted to a copy")
+ok(hl_bg("TouchupCommentBlock") == 0xabcdef, "conversion leaves the user's group alone")
+
+-- ---------------------------------------------------------------------------
 -- disable / re-enable
 -- ---------------------------------------------------------------------------
 suite("disable")
