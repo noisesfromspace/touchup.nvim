@@ -708,6 +708,50 @@ ok(hl_bg("TouchupQuote") == 0x111111, "a legacy link definition is converted to 
 ok(hl_bg("TouchupCommentBlock") == 0xabcdef, "conversion leaves the user's group alone")
 
 -- ---------------------------------------------------------------------------
+-- folded blocks: a closed fold is drawn with Folded, not with the extmark
+-- ---------------------------------------------------------------------------
+suite("folded blocks")
+do
+	local b = api.nvim_create_buf(false, true)
+	api.nvim_buf_set_lines(b, 0, -1, false, {
+		"<!-- yap:tool -->",
+		"result line",
+		"<!-- /yap:tool -->",
+		"plain text",
+	})
+	api.nvim_set_current_buf(b)
+	local win = api.nvim_get_current_win()
+	vim.wo[win].foldmethod = "manual"
+	vim.wo[win].foldenable = true
+	vim.cmd("1,3fold")
+	ok(vim.fn.foldclosed(1) == 1, "fixture: the block is folded shut")
+
+	local function render_marks()
+		local orig = api.nvim_buf_set_extmark
+		local marks = {}
+		api.nvim_buf_set_extmark = function(_, _, row, _, opts)
+			marks[#marks + 1] = { row = row, opts = opts }
+			return 0
+		end
+		commentblocks.render("ns", b, 0, 4)
+		api.nvim_buf_set_extmark = orig
+		return marks
+	end
+
+	local marks = render_marks()
+	ok(marks[1] and marks[1].opts.hl_group == "TouchupCommentBlock", "folded block keeps its background mark")
+	ok(
+		marks[1] and marks[1].opts.line_hl_group == "TouchupCommentBlock",
+		"the closed fold line is painted with line_hl_group"
+	)
+
+	vim.cmd("1foldopen")
+	marks = render_marks()
+	ok(marks[1] and marks[1].opts.line_hl_group == nil, "an open fold needs no line highlight")
+	commentblocks.clear(b)
+end
+
+-- ---------------------------------------------------------------------------
 -- disable / re-enable
 -- ---------------------------------------------------------------------------
 suite("disable")

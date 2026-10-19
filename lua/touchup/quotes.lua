@@ -2,6 +2,8 @@ local M = {}
 
 local api = vim.api
 
+local folds = require("touchup.folds")
+
 local query
 
 ---Render block quote backgrounds for a range. Marks are persistent; init.lua
@@ -17,6 +19,8 @@ function M.render(ns, bufnr, start_row, end_row, root)
 			end_row = erow,
 			hl_group = "TouchupQuote",
 			hl_eol = true,
+			-- A closed fold is drawn with Folded, not with this mark.
+			line_hl_group = folds.line_hl(bufnr, srow, "TouchupQuote"),
 		})
 	end
 end

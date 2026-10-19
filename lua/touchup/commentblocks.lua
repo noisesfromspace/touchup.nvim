@@ -2,6 +2,8 @@ local M = {}
 
 local api = vim.api
 
+local folds = require("touchup.folds")
+
 -- Label highlight per comment type word (the `thinking` in
 -- `<!-- pitel:thinking`). Types without an entry use TouchupCommentBlockLabel.
 local type_hl = {
@@ -415,6 +417,9 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 				end_row = b,
 				hl_group = "TouchupCommentBlock",
 				hl_eol = true,
+				-- A closed fold is drawn with Folded, not with this mark, so paint
+				-- the fold line itself (it is the block's first line).
+				line_hl_group = folds.line_hl(bufnr, a, "TouchupCommentBlock"),
 			})
 
 			-- Color the type word on the opener line, admonition-style.
