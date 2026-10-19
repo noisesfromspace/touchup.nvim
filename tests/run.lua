@@ -342,7 +342,10 @@ do
 
 	api.nvim_buf_set_lines(buf, 0, -1, false, { "<!-- pitel:thinking", "now", "-->" })
 	commentblocks.render("ns", buf, 0, 3)
-	ok(#marks == 2 and marks[1].row == 0 and marks[1].end_row == 3, "edited comment renders immediately")
+	local ranges = vim.tbl_filter(function(m)
+		return m.end_row ~= nil
+	end, marks)
+	ok(#ranges == 1 and ranges[1].row == 0 and ranges[1].end_row == 3, "edited comment renders immediately")
 
 	api.nvim_buf_set_lines(buf, 0, -1, false, { "plain again" })
 	marks = {}
@@ -400,10 +403,16 @@ do
 	end
 	api.nvim_buf_set_lines(b, 0, -1, false, lines)
 	commentblocks.render("ns", b, 205, 210)
-	ok(#marks == 1 and marks[1][1] == 205 and marks[1][2] == 210, "cached tool region straddling viewport")
+	local ranges = vim.tbl_filter(function(m)
+		return m[2] ~= nil
+	end, marks)
+	ok(#ranges == 1 and ranges[1][1] == 205 and ranges[1][2] == 210, "cached tool region straddling viewport")
 	marks = {}
 	commentblocks.render("ns", b, 225, 226)
-	ok(#marks == 2 and marks[1][1] == 225, "cached comment after long region")
+	ranges = vim.tbl_filter(function(m)
+		return m[2] ~= nil
+	end, marks)
+	ok(#ranges == 1 and ranges[1][1] == 225, "cached comment after long region")
 	api.nvim_buf_set_extmark = orig_set
 	commentblocks.clear(b)
 end
@@ -708,9 +717,9 @@ ok(hl_bg("TouchupQuote") == 0x111111, "a legacy link definition is converted to 
 ok(hl_bg("TouchupCommentBlock") == 0xabcdef, "conversion leaves the user's group alone")
 
 -- ---------------------------------------------------------------------------
--- folded blocks: a closed fold is drawn with Folded, not with the extmark
+-- block backgrounds: the fold line is painted by its own mark
 -- ---------------------------------------------------------------------------
-suite("folded blocks")
+suite("block backgrounds")
 do
 	local b = api.nvim_create_buf(false, true)
 	api.nvim_buf_set_lines(b, 0, -1, false, {
@@ -723,8 +732,6 @@ do
 	local win = api.nvim_get_current_win()
 	vim.wo[win].foldmethod = "manual"
 	vim.wo[win].foldenable = true
-	vim.cmd("1,3fold")
-	ok(vim.fn.foldclosed(1) == 1, "fixture: the block is folded shut")
 
 	local function render_marks()
 		local orig = api.nvim_buf_set_extmark
@@ -738,16 +745,35 @@ do
 		return marks
 	end
 
+	-- A closed fold is drawn as one line highlighted with Folded, which ignores
+	-- the mark covering the hidden rows, so the block's first line carries a
+	-- line highlight of its own.
+	vim.cmd("1,3fold")
+	ok(vim.fn.foldclosed(1) == 1, "fixture: the block is folded shut")
 	local marks = render_marks()
 	ok(marks[1] and marks[1].opts.hl_group == "TouchupCommentBlock", "folded block keeps its background mark")
-	ok(
-		marks[1] and marks[1].opts.line_hl_group == "TouchupCommentBlock",
-		"the closed fold line is painted with line_hl_group"
-	)
+	ok(marks[2] and marks[2].row == 0 and marks[2].opts.line_hl_group == "TouchupCommentBlock", "the fold line gets its own line highlight")
 
+	-- The line highlight must be a mark of its own. On a mark with `end_row`,
+	-- Vim applies line_hl_group at the end position as well, i.e. to the line
+	-- after the range: that painted the blank separator between two blocks and
+	-- made consecutive blocks look like one continuous background.
+	local bleed = {}
+	for _, m in ipairs(render_marks()) do
+		if m.opts.end_row ~= nil and m.opts.line_hl_group ~= nil then
+			bleed[#bleed + 1] = m.row
+		end
+	end
+	ok(#bleed == 0, "no range mark carries line_hl_group (it would paint the next line)")
+
+	-- Same when the fold is open: the line highlight is harmless, and the paint
+	-- comes from the range mark as before.
 	vim.cmd("1foldopen")
 	marks = render_marks()
-	ok(marks[1] and marks[1].opts.line_hl_group == nil, "an open fold needs no line highlight")
+	ok(
+		marks[2] and marks[2].opts.line_hl_group == "TouchupCommentBlock",
+		"an open block still gets the same line highlight"
+	)
 	commentblocks.clear(b)
 end
 

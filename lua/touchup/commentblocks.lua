@@ -2,8 +2,6 @@ local M = {}
 
 local api = vim.api
 
-local folds = require("touchup.folds")
-
 -- Label highlight per comment type word (the `thinking` in
 -- `<!-- pitel:thinking`). Types without an entry use TouchupCommentBlockLabel.
 local type_hl = {
@@ -417,10 +415,21 @@ function M.render(ns, bufnr, start_row, end_row, background, statuses)
 				end_row = b,
 				hl_group = "TouchupCommentBlock",
 				hl_eol = true,
-				-- A closed fold is drawn with Folded, not with this mark, so paint
-				-- the fold line itself (it is the block's first line).
-				line_hl_group = folds.line_hl(bufnr, a, "TouchupCommentBlock"),
 			})
+
+			-- A closed fold is drawn as a single line highlighted with Folded, and
+			-- that line takes nothing from the mark covering the hidden rows. A
+			-- separate single-row `line_hl_group` mark on the block's first line
+			-- paints it with the block's own group instead. It must be a mark of
+			-- its own: on a mark with `end_row`, Vim also applies line_hl_group at
+			-- the end position -- the first column of the line after the range --
+			-- which painted the blank line that separates two blocks and made
+			-- consecutive blocks share one background. With the fold open the
+			-- extra mark changes nothing: it covers exactly the line hl_eol above
+			-- already covers.
+			if srow >= start_row and srow < end_row then
+				api.nvim_buf_set_extmark(bufnr, ns, srow, 0, { line_hl_group = "TouchupCommentBlock" })
+			end
 
 			-- Color the type word on the opener line, admonition-style.
 			-- Only meaningful when the opener is drawn.
