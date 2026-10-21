@@ -101,6 +101,17 @@ function M.setup()
 	set(0, "TouchupLinkLabelStrikethrough", { strikethrough = true, underdotted = true, default = true })
 	set(0, "TouchupLinkLabelCode", { link = "@markup.raw", default = true })
 	set(0, "@markup.quote", { italic = true, default = true })
+	-- Earlier versions underlined the heading groups themselves, marker included.
+	-- The current version underlines only the heading text (headings.lua), but a
+	-- session that outlived the update keeps the old definition: the group is no
+	-- longer written, so nothing would remove its underline. Clear it, then set
+	-- the styling touchup still owns.
+	for _, name in ipairs({ "@markup.heading.1.markdown", "@markup.heading.2.markdown" }) do
+		local ok, live = pcall(api.nvim_get_hl, 0, { name = name, link = false })
+		if ok and type(live) == "table" and live.underline then
+			api.nvim_set_hl(0, name, {})
+		end
+	end
 	set(0, "@markup.heading.1.markdown", { bold = true, default = true })
 	-- H1/H2 underlines come from headings.render, which underlines only the
 	-- heading text so the underline starts after the "#" marker.
