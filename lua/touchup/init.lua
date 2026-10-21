@@ -166,9 +166,12 @@ local function render(bufnr)
 
 	local top, bot, win = window_viewports(bufnr)
 	if not top then
-		-- No window shows this buffer anymore: drop its marks and cache.
-		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
-		api.nvim_buf_clear_namespace(bufnr, NAMESPACE_LINES, 0, -1)
+		-- No window shows this buffer anymore. Drop the cache but leave the
+		-- marks: window bookkeeping can transiently report no window (a drawer
+		-- opening with noautocmd, a tab switch), and clearing here would blank
+		-- every decoration for a frame. The marks are absolute rows, they cost
+		-- nothing while nothing displays the buffer, and the next render
+		-- replaces them anyway.
 		rendered[bufnr] = nil
 		return
 	end
