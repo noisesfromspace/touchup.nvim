@@ -69,54 +69,20 @@ local function window_viewports(bufnr)
 	return top, bot, first
 end
 
---- Run every renderer over [top, bot+1) with persistent extmarks, after
---- clearing the namespace. Called from a scheduled callback, never inline in
---- on_win, so a render never blocks the redraw that triggered it.
-local function render(bufnr)
-	local st = rendered[bufnr]
-	if not st or not api.nvim_buf_is_valid(bufnr) then
-		return
-	end
-
-	local top, bot, win = window_viewports(bufnr)
-	if not top then
-		-- No window shows this buffer anymore: drop its marks and cache.
-		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
-		rendered[bufnr] = nil
-		return
-	end
-	top = math.max(0, top - RENDER_MARGIN)
-	bot = bot + RENDER_MARGIN
-	local tick = api.nvim_buf_get_changedtick(bufnr)
-
-	api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
-
-	-- get_parser throws if the markdown grammar isn't installed.
-	local ok, parser = pcall(vim.treesitter.get_parser, bufnr, "markdown")
-	if not ok then
-		st.tick, st.top, st.bot = tick, top, bot
-		return
-	end
-	local trees = parser:parse()
-	local root = trees and trees[1] and trees[1]:root()
-	if not root then
-		st.tick, st.top, st.bot = tick, top, bot
-		return
-	end
-
-	-- botline is the last drawn line, inclusive; render ranges are exclusive.
-	local last = bot + 1
-
+--- Draw the tree-derived renderers over [top, bot+1).
+---@param bufnr integer
+---@param parser vim.treesitter.LanguageTree
+---@param root TSNode
+---@param top integer
+---@param last integer
+---@param win integer
+local function draw(bufnr, parser, root, top, last, win)
 	if cfg.bullets.enabled then
 		bullets.render(NAMESPACE, bufnr, cfg.bullets.icons, top, last, root)
 	end
 
 	if cfg.code_blocks.enabled then
 		codeblocks.render(NAMESPACE, bufnr, top, last, root)
-	end
-
-	if cfg.comment_blocks.enabled or cfg.yap.enabled then
-		commentblocks.render(NAMESPACE, bufnr, top, last, cfg.comment_blocks.enabled, cfg.yap.enabled)
 	end
 
 	if cfg.yap.enabled then
@@ -145,7 +111,10 @@ local function render(bufnr)
 		-- One pass over the inline trees for both renderers. In long yap
 		-- sessions most inline regions are off screen.
 		local inline = parser:children().markdown_inline
-		local itrees = inline and inline:parse()
+		-- Parse the child for this viewport: with no range it returns whatever
+		-- regions were parsed earlier, so a scrolled viewport would find no
+		-- trees at all.
+		local itrees = inline and inline:parse({ top, last })
 		local visible = {}
 		for _, tree in ipairs(itrees or {}) do
 			local srow, _, erow = tree:root():range()
@@ -162,13 +131,119 @@ local function render(bufnr)
 			markers.render(NAMESPACE, bufnr, top, last, visible, root)
 		end
 	end
+end
 
-	st.tick, st.top, st.bot = tick, top, bot
+-- Forward declaration: render() re-schedules itself when a viewport change
+-- arrived while a parse was in flight.
+local schedule_render
+
+--- Run every renderer over [top, bot+1) with persistent extmarks, after
+--- clearing the namespace. Called from a scheduled callback, never inline in
+--- on_win, so a render never blocks the redraw that triggered it.
+---
+--- The parse is requested asynchronously: a markdown tree is built from the top
+--- of the document, so its cost is O(lines up to the viewport) — ~350ms for a
+--- 64k-line file. Handing Neovim a callback makes it time-slice the parse (it
+--- yields every 3ms), so keystrokes keep being processed and the marks appear
+--- when the tree lands. Renderers that need no tree (comment blocks) draw
+--- immediately so the viewport is never bare.
+local function render(bufnr)
+	local st = rendered[bufnr]
+	if not st or not api.nvim_buf_is_valid(bufnr) then
+		return
+	end
+
+	local top, bot, win = window_viewports(bufnr)
+	if not top then
+		-- No window shows this buffer anymore: drop its marks and cache.
+		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+		rendered[bufnr] = nil
+		return
+	end
+	top = math.max(0, top - RENDER_MARGIN)
+	bot = bot + RENDER_MARGIN
+	local tick = api.nvim_buf_get_changedtick(bufnr)
+
+	-- A parse is already in flight for this buffer. It was requested for an
+	-- older viewport and/or tick, so its result is stale by now; ask it to run
+	-- once more when it lands rather than queueing a second parse on top.
+	if st.parsing then
+		st.rerun = true
+		return
+	end
+
+	api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+
+	-- botline is the last drawn line, inclusive; render ranges are exclusive.
+	local last = bot + 1
+
+	-- Comment blocks are derived from the buffer lines, not the tree, so they
+	-- never wait for the parse.
+	if cfg.comment_blocks.enabled or cfg.yap.enabled then
+		commentblocks.render(NAMESPACE, bufnr, top, last, cfg.comment_blocks.enabled, cfg.yap.enabled)
+	end
+
+	-- get_parser throws if the markdown grammar isn't installed.
+	local ok, parser = pcall(vim.treesitter.get_parser, bufnr, "markdown")
+	if not ok then
+		st.tick, st.top, st.bot = tick, top, bot
+		return
+	end
+
+	local settled = false
+	local function finish(trees)
+		if settled then
+			return
+		end
+		settled = true
+		st.parsing = false
+		-- Stale callback: the buffer was detached or re-set-up while this parse
+		-- was in flight, so its state table is no longer the live one.
+		if rendered[bufnr] ~= st or not api.nvim_buf_is_valid(bufnr) then
+			return
+		end
+		local root = trees and trees[1] and trees[1]:root()
+		if root then
+			draw(bufnr, parser, root, top, last, win)
+		end
+		-- `tick` is the one captured at request time: if the buffer changed while
+		-- parsing, leaving it stale makes the next invalidation re-render.
+		st.tick, st.top, st.bot = tick, top, bot
+		if st.rerun then
+			st.rerun = false
+			schedule_render(bufnr)
+		end
+	end
+
+	-- The range keeps injection work to the viewport; without it Neovim parses
+	-- no injections at all, and the inline trees the links/markers renderers
+	-- read would never exist.
+	st.parsing, st.rerun = true, false
+	local trees = parser:parse({ top, bot }, function(err, t)
+		if err then
+			settled = true
+			st.parsing = false
+			if st.rerun then
+				st.rerun = false
+				schedule_render(bufnr)
+			end
+			return
+		end
+		-- Schedule so the extmarks are added outside the parse callback.
+		vim.schedule(function()
+			finish(t)
+		end)
+	end)
+	-- A parse that finishes inside the first time slice returns the trees and
+	-- also invokes the callback; `settled` makes whichever runs second a no-op.
+	if trees then
+		finish(trees)
+	end
 end
 
 --- Coalesce rapid invalidations (streaming flushes, fast scroll) into one
 --- render per event-loop tick.
-local function schedule_render(bufnr)
+function schedule_render(bufnr)
 	local st = rendered[bufnr]
 	if not st then
 		st = { tick = -1, top = 0, bot = 0 }
