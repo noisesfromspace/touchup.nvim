@@ -11,6 +11,7 @@ local checkboxes = require("touchup.checkboxes")
 local markers = require("touchup.markers")
 local quotes = require("touchup.quotes")
 local admonitions = require("touchup.admonitions")
+local headings = require("touchup.headings")
 local links = require("touchup.links")
 local enter = require("touchup.enter")
 local yap = require("touchup.yap")
@@ -100,6 +101,8 @@ local function draw(bufnr, parser, root, top, last, win)
 	if cfg.admonitions.enabled then
 		admonitions.render(NAMESPACE, bufnr, top, last, root)
 	end
+
+	headings.render(NAMESPACE, bufnr, top, last, root)
 
 	-- When conceallevel > 0, Vim visually removes formatting characters
 	-- (*, _, `, ~) which shifts visual column positions relative to

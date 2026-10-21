@@ -101,8 +101,10 @@ function M.setup()
 	set(0, "TouchupLinkLabelStrikethrough", { strikethrough = true, underdotted = true, default = true })
 	set(0, "TouchupLinkLabelCode", { link = "@markup.raw", default = true })
 	set(0, "@markup.quote", { italic = true, default = true })
-	set(0, "@markup.heading.1.markdown", { bold = true, underline = true, default = true })
-	set(0, "@markup.heading.2.markdown", { underline = true, default = true })
+	set(0, "@markup.heading.1.markdown", { bold = true, default = true })
+	-- H1/H2 underlines come from headings.render, which underlines only the
+	-- heading text so the underline starts after the "#" marker.
+	set(0, "TouchupHeadingUnderline", { underline = true, default = true })
 end
 
 return M
