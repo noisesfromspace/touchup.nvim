@@ -16,7 +16,15 @@ local links = require("touchup.links")
 local enter = require("touchup.enter")
 local yap = require("touchup.yap")
 
+-- Two namespaces, because a namespace can only be cleared and redrawn as one
+-- unit. The tree-derived renderers must keep their marks on screen while an
+-- async parse is in flight (otherwise every keystroke blanks the code-block
+-- backgrounds and heading colours for the duration of the parse), so they are
+-- cleared only at the moment they are redrawn. Comment blocks are derived from
+-- the buffer lines instead, so they live in their own namespace and can be
+-- cleared and redrawn immediately, before the parse is even requested.
 local NAMESPACE = api.nvim_create_namespace("touchup")
+local NAMESPACE_LINES = api.nvim_create_namespace("touchup.lines")
 local GROUP = api.nvim_create_augroup("Touchup", { clear = true })
 local attached = {}
 
@@ -160,6 +168,7 @@ local function render(bufnr)
 	if not top then
 		-- No window shows this buffer anymore: drop its marks and cache.
 		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+		api.nvim_buf_clear_namespace(bufnr, NAMESPACE_LINES, 0, -1)
 		rendered[bufnr] = nil
 		return
 	end
@@ -167,23 +176,23 @@ local function render(bufnr)
 	bot = bot + RENDER_MARGIN
 	local tick = api.nvim_buf_get_changedtick(bufnr)
 
+	-- botline is the last drawn line, inclusive; render ranges are exclusive.
+	local last = bot + 1
+
+	-- Comment blocks are derived from the buffer lines, not the tree, so they
+	-- never wait for the parse. Clear and redraw them as one step: the marks
+	-- are only gone for the duration of this block, which never yields.
+	if cfg.comment_blocks.enabled or cfg.yap.enabled then
+		api.nvim_buf_clear_namespace(bufnr, NAMESPACE_LINES, 0, -1)
+		commentblocks.render(NAMESPACE_LINES, bufnr, top, last, cfg.comment_blocks.enabled, cfg.yap.enabled)
+	end
+
 	-- A parse is already in flight for this buffer. It was requested for an
 	-- older viewport and/or tick, so its result is stale by now; ask it to run
 	-- once more when it lands rather than queueing a second parse on top.
 	if st.parsing then
 		st.rerun = true
 		return
-	end
-
-	api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
-
-	-- botline is the last drawn line, inclusive; render ranges are exclusive.
-	local last = bot + 1
-
-	-- Comment blocks are derived from the buffer lines, not the tree, so they
-	-- never wait for the parse.
-	if cfg.comment_blocks.enabled or cfg.yap.enabled then
-		commentblocks.render(NAMESPACE, bufnr, top, last, cfg.comment_blocks.enabled, cfg.yap.enabled)
 	end
 
 	-- get_parser throws if the markdown grammar isn't installed.
@@ -207,6 +216,11 @@ local function render(bufnr)
 		end
 		local root = trees and trees[1] and trees[1]:root()
 		if root then
+			-- Clear and redraw the tree-derived marks as one step. The previous
+			-- render's marks stay on screen for the whole parse, so typing or
+			-- scrolling never shows a bare viewport; they are replaced just
+			-- before the new tree's marks go down, in this same callback.
+			api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
 			draw(bufnr, parser, root, top, last, win)
 		end
 		-- `tick` is the one captured at request time: if the buffer changed while
@@ -282,6 +296,7 @@ function M.disable()
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
 		-- Persistent marks do not vanish on their own; drop them.
 		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+		api.nvim_buf_clear_namespace(bufnr, NAMESPACE_LINES, 0, -1)
 		commentblocks.reset(bufnr)
 	end
 	rendered = {}
@@ -298,6 +313,7 @@ function M.setup(user)
 	-- against different config, and setup() is also the re-enable path.
 	for _, bufnr in ipairs(api.nvim_list_bufs()) do
 		api.nvim_buf_clear_namespace(bufnr, NAMESPACE, 0, -1)
+		api.nvim_buf_clear_namespace(bufnr, NAMESPACE_LINES, 0, -1)
 	end
 	rendered = {}
 
